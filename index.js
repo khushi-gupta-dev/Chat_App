@@ -8,8 +8,22 @@ const server = http.createServer(app);
 const { Server } = require("socket.io");
 const io = new Server(server);
 
+const connect = require('./config/db-config');
 
-app.use('/',express.static(__dirname + '/public'));
+const Group = require('./models/group');
+
+const Chat = require('./models/chat');
+
+app.set('view engine', 'ejs');
+
+// app.use('/',express.static(__dirname + '/public'));
+
+
+app.use(express.json());
+app.use(express.urlencoded({extended:true}));
+
+
+
 
 io.on('connection', (socket) => {
   console.log('a user connected', socket.id);
@@ -17,26 +31,58 @@ io.on('connection', (socket) => {
     console.log('user disconnected');
   });
 
-// socket.on('from_client',()=>{
-//     console.log('Received an event from client');
-  
-//   } )
-
-//  setInterval(() => {
-//     socket.emit('chat_message', );
-//   }, 3000);
-// });
+  socket.on('join_room',(data)=>{
+    console.log("Joining room",data.roomid);
+    socket.join(data.roomid);
+  })
 
 
-socket.on('new_msg',(data)=>{
-//    io.emit('msg_rcvd',data); // to send to all connected clients
 
-//    socket.emit('msg_rcvd',data); // to send to the client who sent the message
 
-   socket.broadcast.emit('msg_rcvd',data); // to send to all connected clients except the one who sent the message
+
+socket.on('new_msg',async (data)=>{
+  console.log("New message received",data);
+
+  const chat = await Chat.create({
+    content: data.message,
+    sender: data.sender,
+    roomid: data.roomid
+  })
+   io.to(data.roomid).emit('msg_rcvd',data);
+
+
   })
 });
 
-server.listen(3000, () => {
+
+app.get('/chat/:roomid/:user',async(req,res)=>{
+  const group = await Group.findById(req.params.roomid);
+const chats = await Chat.find({roomid: req.params.roomid});
+console.log(chats);
+    res.render('index',{
+      roomid: req.params.roomid,
+      user: req.params.user,
+      groupname: group.name,
+      previousmsgs: chats
+    });
+})
+
+
+app.get('/group',async(req,res)=>{
+  res.render('group');
+})
+
+app.post('/group',async(req,res)=>{
+  console.log(req.body);
+
+  await Group.create({
+    name: req.body.name
+  })  
+  res.send("Group created");
+});
+
+server.listen(3000, async () => {
   console.log('listening on *:3000');
+  await connect();
+  console.log('Connected to DB');
 });
